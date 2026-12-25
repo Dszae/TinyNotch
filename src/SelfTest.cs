@@ -56,7 +56,7 @@ static class SelfTest
         await Snap(n, dir, "1-tucked");
         n.Expand();
         await Task.Delay(700);
-        Check("opens from the line", PillHeight(n) == 204 && !ClickThrough(n));
+        Check("opens from the line", Math.Abs(PillHeight(n) - 238) < 1 && !ClickThrough(n));
         n.Collapse();
         await Task.Delay(700);
         Check("goes back to the line", PillHeight(n) <= 4 && ClickThrough(n));
@@ -76,6 +76,7 @@ static class SelfTest
         n.Expand();
         await Task.Delay(700);
         await Snap(n, dir, "3-expanded");
+        await Levels(n);
         Click(n, "TimerMore");
         Check("timer adjusts", Text(n, "TimerMinutes") == "15 min");
         Click(n, "TimerStart");
@@ -128,6 +129,36 @@ static class SelfTest
         await Post(n, "--clear");
         Check("clears", Text(n, "MiniActivity") == "");
         Check("media: " + n.Media.Title + " / " + n.Media.Artist + ", playing " + n.Media.Playing + ", " + Notch.Clock(n.Media.Position) + " of " + Notch.Clock(n.Media.Length) + ", art " + (n.Media.Art != null), true);
+    }
+
+    // Nudges the real volume and brightness by 3% and puts them back.
+    static async Task Levels(Notch n)
+    {
+        Func<double, double> nudge = x => x > 0.5 ? x - 0.03 : x + 0.03;
+        Func<string, double, bool> shows = (name, x) => Math.Abs(((Slider)((FrameworkElement)n.Content).FindName(name)).Value - x) < 0.011;
+        double was, now; bool muted;
+        if (!n.audio.Read(out was, out muted) || muted) Check("volume skipped: no speakers or muted", true);
+        else try
+        {
+            Check("volume slider starts at the real level", shows("Volume", was));
+            n.SetVolume(nudge(was));
+            await Task.Delay(500);
+            Check("sets the volume", n.audio.Read(out now, out muted) && Math.Abs(now - nudge(was)) < 0.011 && shows("Volume", now));
+        }
+        finally { n.audio.Set(was); }
+
+        var bright = Notch.Brightness();
+        if (bright == null) Check("brightness skipped, slider hidden", ((FrameworkElement)((FrameworkElement)n.Content).FindName("BrightnessRow")).Visibility == Visibility.Collapsed);
+        else try
+        {
+            Check("brightness slider starts at the real level", shows("Brightness", bright.Value));
+            n.SetBrightness(0.5); // skipped over by the next one
+            n.SetBrightness(nudge(bright.Value));
+            await Task.Delay(1500);
+            Check("sets the brightness", Math.Abs(Notch.Brightness().Value - nudge(bright.Value)) < 0.011 && shows("Brightness", nudge(bright.Value)));
+        }
+        finally { n.SetBrightness(bright.Value); }
+        await Task.Delay(1000);
     }
 
     static async Task Until(Func<bool> done)

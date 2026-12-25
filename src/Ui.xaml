@@ -38,6 +38,18 @@
         </Setter.Value>
       </Setter>
     </Style>
+
+    <ControlTemplate x:Key="SliderBar" TargetType="Slider">
+      <Track x:Name="PART_Track">
+        <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="White"/></Track.DecreaseRepeatButton>
+        <Track.Thumb>
+          <Thumb Width="10" Height="10" Focusable="False">
+            <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White"/></ControlTemplate></Thumb.Template>
+          </Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="#48484A"/></Track.IncreaseRepeatButton>
+      </Track>
+    </ControlTemplate>
   </Grid.Resources>
 
   <Grid.ColumnDefinitions>
@@ -90,9 +102,9 @@
       </Grid>
 
       <!-- Hovered -->
-      <Grid x:Name="Expanded" Width="520" Height="204" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+      <Grid x:Name="Expanded" Width="520" Height="238" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid Margin="20,18,20,20">
-          <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="14"/><RowDefinition Height="64"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="14"/><RowDefinition Height="64"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
 
           <Grid Grid.ColumnSpan="3">
@@ -118,21 +130,7 @@
               <Grid x:Name="SeekRow" Grid.Row="1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock x:Name="Elapsed" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                <Slider x:Name="Seek" Grid.Column="1" Margin="10,0" Height="18" Focusable="False" AutomationProperties.Name="Track position">
-                  <Slider.Template>
-                    <ControlTemplate TargetType="Slider">
-                      <Track x:Name="PART_Track">
-                        <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="White"/></Track.DecreaseRepeatButton>
-                        <Track.Thumb>
-                          <Thumb Width="10" Height="10" Focusable="False">
-                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White"/></ControlTemplate></Thumb.Template>
-                          </Thumb>
-                        </Track.Thumb>
-                        <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="#48484A"/></Track.IncreaseRepeatButton>
-                      </Track>
-                    </ControlTemplate>
-                  </Slider.Template>
-                </Slider>
+                <Slider x:Name="Seek" Grid.Column="1" Margin="10,0" Height="18" Focusable="False" Template="{StaticResource SliderBar}" AutomationProperties.Name="Track position"/>
                 <TextBlock x:Name="Total" Grid.Column="2" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
               </Grid>
             </Grid>
@@ -169,8 +167,21 @@
             </Grid>
           </Border>
 
+          <UniformGrid Grid.Row="3" Grid.ColumnSpan="3" Rows="1" Height="24" Margin="0,10,0,0">
+            <DockPanel x:Name="VolumeRow" Margin="4,0,10,0">
+              <TextBlock x:Name="VolumeIcon" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="15" VerticalAlignment="Center"/>
+              <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" Width="34" TextAlignment="Right" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+              <Slider x:Name="Volume" Margin="10,0,4,0" Height="24" Maximum="1" Focusable="False" Template="{StaticResource SliderBar}" AutomationProperties.Name="Volume"/>
+            </DockPanel>
+            <DockPanel x:Name="BrightnessRow" Margin="10,0,4,0">
+              <TextBlock x:Name="BrightnessIcon" Text="&#xE706;" FontFamily="{StaticResource Icons}" FontSize="15" VerticalAlignment="Center"/>
+              <TextBlock x:Name="BrightnessText" DockPanel.Dock="Right" Width="34" TextAlignment="Right" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+              <Slider x:Name="Brightness" Margin="10,0,4,0" Height="24" Maximum="1" Focusable="False" Template="{StaticResource SliderBar}" AutomationProperties.Name="Brightness"/>
+            </DockPanel>
+          </UniformGrid>
+
           <!-- Progress from a script -->
-          <DockPanel x:Name="ActivityRow" Grid.Row="3" Grid.ColumnSpan="3" Height="24" Margin="4,10,0,0">
+          <DockPanel x:Name="ActivityRow" Grid.Row="4" Grid.ColumnSpan="3" Height="24" Margin="4,10,0,0">
             <Button x:Name="ActivityClose" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="9" Width="24" Height="24" AutomationProperties.Name="Dismiss activity"/>
             <TextBlock x:Name="ActivityPercent" DockPanel.Dock="Right" Width="40" TextAlignment="Right" Margin="0,0,6,0" Foreground="#4DA3FF" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
             <Border x:Name="ActivityTrack" DockPanel.Dock="Right" Width="180" Height="5" CornerRadius="2.5" Background="#38383A" VerticalAlignment="Center">

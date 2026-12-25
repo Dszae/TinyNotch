@@ -25,7 +25,7 @@ using Rectangle = System.Windows.Shapes.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("TinyNotch")]
 [assembly: AssemblyProduct("TinyNotch")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 public class Chip
 {
@@ -38,7 +38,7 @@ public class Chip
 class Notch : Window
 {
     const string SettingsKey = @"Software\TinyNotch", RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const double W = 600, H = 270;
+    const double W = 600, H = 304;
 
     static readonly Brush White = Brushes.White;
     static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58));
@@ -50,7 +50,7 @@ class Notch : Window
     readonly Border pill, miniArt, art, hudFill, hudTrack;
     readonly FrameworkElement compact, hud, expandedView;
     readonly FrameworkElement tuckedView;
-    readonly Slider seek;
+    readonly Slider seek, volumeBar, brightnessBar;
     readonly List<Rectangle> bars = new List<Rectangle>();
     readonly DispatcherTimer hoverIn = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
     readonly DispatcherTimer hoverOut = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
@@ -72,7 +72,7 @@ class Notch : Window
     public bool IsExpanded { get; private set; }
     public DateTime? TimerEnd { get; private set; }
 
-    Audio audio;
+    internal Audio audio;
     ManagementEventWatcher brightness;
     Forms.NotifyIcon tray;
     IntPtr hwnd;
@@ -81,7 +81,9 @@ class Notch : Window
     string activity;
     int edgeTicks, outsideTicks, timerMinutes = 10, lastBattery = -1;
     bool? wasPlugged;
-    bool draggingOut, seeking, tucked, line;
+    bool draggingOut, tucked, line, settingBrightness;
+    double? wantedBrightness;
+    Slider sliding;
     Chip pressed;
     Point pressedAt;
 
@@ -106,7 +108,7 @@ class Notch : Window
         hudFill = Find<Border>("HudFill"); hudTrack = Find<Border>("HudTrack");
         compact = Find<FrameworkElement>("Compact"); hud = Find<FrameworkElement>("Hud"); expandedView = Find<FrameworkElement>("Expanded");
         tuckedView = Find<FrameworkElement>("Tucked");
-        seek = Find<Slider>("Seek");
+        seek = Find<Slider>("Seek"); volumeBar = Find<Slider>("Volume"); brightnessBar = Find<Slider>("Brightness");
 
         for (int i = 0; i < 4; i++)
         {
@@ -123,6 +125,8 @@ class Notch : Window
 
         WireHover();
         WireMedia();
+        WireSlider(volumeBar, SetVolume, null);
+        WireSlider(brightnessBar, SetBrightness, null);
         WireShelf();
         WireTimer();
         Find<Button>("ActivityClose").Click += (s, e) => SetActivity(null, 0);
@@ -146,8 +150,12 @@ class Notch : Window
 
         audio = new Audio();
         audio.VolumeChanged += (level, muted) =>
-            ShowHud(muted || level < 0.005 ? "\uE74F" : "\uE767", White, muted ? 0 : level, Percent(muted ? 0 : level), 1.6);
+        {
+            if (IsExpanded) DrawVolume();
+            else ShowHud(muted || level < 0.005 ? "\uE74F" : "\uE767", White, muted ? 0 : level, Percent(muted ? 0 : level), 1.6);
+        };
         WatchBrightness();
+        ReadBrightness();
         CheckBattery();
         Media.Start();
         BuildTray();
@@ -250,7 +258,7 @@ class Notch : Window
         Find<TextBlock>("MiniTimer").Visibility = Find<TextBlock>("TuckedTimer").Visibility = Show(timer);
         foreach (var name in new[] { "MiniActivity", "MiniProgress", "TuckedProgress", "ActivityRow" }) Find<FrameworkElement>(name).Visibility = Show(active);
         compact.Width = active ? 320 : 220;
-        expandedView.Height = active ? 238 : 204;
+        expandedView.Height = active ? 272 : 238;
 
         SetLine(tucked && !IsExpanded && !hudOff.IsEnabled);
         if (IsExpanded) Morph(expandedView, 520, expandedView.Height);
@@ -320,7 +328,7 @@ class Notch : Window
         // Mouse events don't arrive during a file drag, so closing goes by the real cursor position.
         hoverOut.Tick += (s, e) =>
         {
-            outsideTicks = PinnedForTest || draggingOut || seeking || CursorOnPill() ? 0 : outsideTicks + 1;
+            outsideTicks = PinnedForTest || draggingOut || sliding != null || CursorOnPill() ? 0 : outsideTicks + 1;
             if (outsideTicks >= 2) Collapse();
         };
     }
@@ -341,6 +349,8 @@ class Notch : Window
         hoverOut.Start();
         Media.Recheck();
         DrawMediaTime();
+        DrawVolume();
+        ReadBrightness();
         Refresh();
     }
 
@@ -360,26 +370,32 @@ class Notch : Window
         Find<Button>("Next").Click += (s, e) => Media.Next();
         Find<Button>("Prev").Click += (s, e) => Media.Prev();
 
-        seek.PreviewMouseLeftButtonDown += (s, e) =>
-        {
-            e.Handled = true;
-            if (Media.CanSeek) { seeking = seek.CaptureMouse(); SeekTo(e); }
-        };
-        seek.PreviewMouseMove += (s, e) => { if (seeking) SeekTo(e); };
-        seek.PreviewMouseLeftButtonUp += (s, e) =>
-        {
-            if (!seeking) return;
-            Media.Seek(seek.Value);
-            seek.ReleaseMouseCapture();
-        };
-        seek.LostMouseCapture += (s, e) => seeking = false;
+        WireSlider(seek, at => Find<TextBlock>("Elapsed").Text = Clock(at), at => Media.Seek(at));
         DrawMedia();
     }
 
-    void SeekTo(MouseEventArgs e)
+    void WireSlider(Slider bar, Action<double> moved, Action<double> released)
     {
-        seek.Value = seek.Maximum * Math.Max(0, Math.Min(1, e.GetPosition(seek).X / seek.ActualWidth));
-        Find<TextBlock>("Elapsed").Text = Clock(seek.Value);
+        Action<MouseEventArgs> move = e =>
+        {
+            bar.Value = bar.Maximum * Math.Max(0, Math.Min(1, e.GetPosition(bar).X / bar.ActualWidth));
+            moved(bar.Value);
+        };
+        bar.PreviewMouseLeftButtonDown += (s, e) =>
+        {
+            e.Handled = true;
+            if ((bar == seek && !Media.CanSeek) || !bar.CaptureMouse()) return;
+            sliding = bar;
+            move(e);
+        };
+        bar.PreviewMouseMove += (s, e) => { if (sliding == bar) move(e); };
+        bar.PreviewMouseLeftButtonUp += (s, e) =>
+        {
+            if (sliding != bar) return;
+            if (released != null) released(bar.Value);
+            bar.ReleaseMouseCapture();
+        };
+        bar.LostMouseCapture += (s, e) => sliding = null;
     }
 
     void DrawMedia()
@@ -401,7 +417,7 @@ class Notch : Window
     {
         // Live streams and some players report no length.
         Find<FrameworkElement>("SeekRow").Visibility = Media.HasTrack && Media.Length > 0 ? Visibility.Visible : Visibility.Hidden;
-        if (seeking) return;
+        if (sliding == seek) return;
         seek.Maximum = Math.Max(1, Media.Length);
         seek.Value = Media.Position;
         Find<TextBlock>("Elapsed").Text = Clock(Media.Position);
@@ -714,7 +730,75 @@ class Notch : Window
         Refresh();
     }
 
-    // ---- Battery, brightness ----
+    // ---- Volume, brightness, battery ----
+
+    internal void SetVolume(double level)
+    {
+        audio.Set(level);
+        Find<TextBlock>("VolumeText").Text = Percent(level);
+    }
+
+    void DrawVolume()
+    {
+        double level; bool muted;
+        volumeBar.IsEnabled = audio.Read(out level, out muted);
+        Find<FrameworkElement>("VolumeRow").Opacity = volumeBar.IsEnabled ? 1 : 0.35; // no speakers
+        if (muted) level = 0;
+        Find<TextBlock>("VolumeIcon").Text = level < 0.005 ? "\uE74F" : "\uE767";
+        if (sliding == volumeBar) return;
+        volumeBar.Value = level;
+        Find<TextBlock>("VolumeText").Text = Percent(level);
+    }
+
+    // Nothing on screens Windows can't dim, such as most external monitors.
+    internal static double? Brightness()
+    {
+        try
+        {
+            using (var found = new ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE"))
+                foreach (ManagementObject screen in found.Get())
+                    using (screen) return Convert.ToInt32(screen["CurrentBrightness"]) / 100.0;
+        }
+        catch (ManagementException) { }
+        catch (System.Runtime.InteropServices.COMException) { }
+        return null;
+    }
+
+    async void ReadBrightness() { DrawBrightness(await Task.Run(() => Brightness())); }
+
+    void DrawBrightness(double? level)
+    {
+        Find<FrameworkElement>("BrightnessRow").Visibility = Show(level != null);
+        if (level == null || sliding == brightnessBar) return;
+        brightnessBar.Value = level.Value;
+        Find<TextBlock>("BrightnessText").Text = Percent(level.Value);
+    }
+
+    // Setting it is slow, so it runs in the background and skips to the newest value while dragging.
+    internal async void SetBrightness(double level)
+    {
+        Find<TextBlock>("BrightnessText").Text = Percent(level);
+        wantedBrightness = level;
+        if (settingBrightness) return;
+        settingBrightness = true;
+        while (wantedBrightness != null)
+        {
+            var percent = (byte)Math.Round(wantedBrightness.Value * 100);
+            wantedBrightness = null;
+            await Task.Run(() =>
+            {
+                try
+                {
+                    using (var found = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods WHERE Active = TRUE"))
+                        foreach (ManagementObject screen in found.Get())
+                            using (screen) screen.InvokeMethod("WmiSetBrightness", new object[] { 0u, percent });
+                }
+                catch (ManagementException) { } // the screen was just unplugged or turned off
+                catch (System.Runtime.InteropServices.COMException) { }
+            });
+        }
+        settingBrightness = false;
+    }
 
     void OnPowerChanged(object s, PowerModeChangedEventArgs e) { Dispatcher.BeginInvoke(new Action(CheckBattery)); }
 
@@ -742,7 +826,10 @@ class Notch : Window
             brightness.EventArrived += (s, e) =>
             {
                 double level = Convert.ToInt32(e.NewEvent["Brightness"]) / 100.0;
-                Dispatcher.BeginInvoke(new Action(() => ShowHud("\uE706", White, level, Percent(level), 1.6)));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (IsExpanded) DrawBrightness(level); else ShowHud("\uE706", White, level, Percent(level), 1.6);
+                }));
             };
             brightness.Start();
         }
@@ -762,7 +849,7 @@ class Notch : Window
         {
             if (DateTime.UtcNow >= TimerEnd) FinishTimer(); else DrawTimer();
         }
-        if (IsExpanded) DrawMediaTime();
+        if (IsExpanded) { DrawMediaTime(); DrawVolume(); }
         CheckArrivals();
         CheckBattery();
     }

@@ -123,6 +123,17 @@ interface IAudioEndpointVolume
 {
     void RegisterControlChangeNotify(IAudioEndpointVolumeCallback callback);
     void UnregisterControlChangeNotify(IAudioEndpointVolumeCallback callback);
+    void GetChannelCount();
+    void SetMasterVolumeLevel();
+    void SetMasterVolumeLevelScalar(float level, IntPtr context);
+    void GetMasterVolumeLevel();
+    void GetMasterVolumeLevelScalar(out float level);
+    void SetChannelVolumeLevel();
+    void SetChannelVolumeLevelScalar();
+    void GetChannelVolumeLevel();
+    void GetChannelVolumeLevelScalar();
+    void SetMute([MarshalAs(UnmanagedType.Bool)] bool muted, IntPtr context);
+    void GetMute([MarshalAs(UnmanagedType.Bool)] out bool muted);
 }
 
 [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -149,7 +160,7 @@ interface IMMNotificationClient
     void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string id, PropertyKey key);
 }
 
-// Reports volume changes and the live output level of whatever the default speaker is.
+// Sets the volume, and reports its changes and the live output level of whatever the default speaker is.
 class Audio : IAudioEndpointVolumeCallback, IMMNotificationClient
 {
     public event Action<double, bool> VolumeChanged = delegate { };
@@ -191,6 +202,31 @@ class Audio : IAudioEndpointVolumeCallback, IMMNotificationClient
         try { if (meter != null) meter.GetPeakValue(out p); }
         catch (COMException) { }
         return p;
+    }
+
+    public bool Read(out double level, out bool muted)
+    {
+        float l = 0;
+        muted = false;
+        try
+        {
+            if (volume != null) { volume.GetMasterVolumeLevelScalar(out l); volume.GetMute(out muted); }
+            return volume != null;
+        }
+        catch (COMException) { return false; }
+        finally { level = l; }
+    }
+
+    // Unmutes too, like the Windows slider.
+    public void Set(double level)
+    {
+        try
+        {
+            if (volume == null) return;
+            volume.SetMasterVolumeLevelScalar((float)level, IntPtr.Zero);
+            volume.SetMute(false, IntPtr.Zero);
+        }
+        catch (COMException) { }
     }
 
     public void Close()

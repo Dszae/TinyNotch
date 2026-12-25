@@ -4,7 +4,7 @@
 
 # TinyNotch
 
-**A Mac-style notch for Windows, in a 104 KB exe.**
+**A Mac-style notch for Windows, in a 113 KB exe.**
 
 [![Build](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml/badge.svg)](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Dszae/TinyNotch)](https://github.com/Dszae/TinyNotch/releases/latest)
@@ -12,7 +12,7 @@
 
 [**Download TinyNotch.exe**](https://github.com/Dszae/TinyNotch/releases/latest/download/TinyNotch.exe)
 
-<img src="docs/demo.gif" width="820" alt="TinyNotch playing music, holding files, catching a screenshot, running a timer, showing a Claude Code message and render progress, then shrinking over a maximized browser">
+<img src="docs/demo.gif" width="820" alt="TinyNotch playing music, changing volume and brightness, holding files, catching a screenshot, running a timer, showing a Claude Code message and render progress, then shrinking over a maximized browser">
 
 </div>
 
@@ -22,7 +22,7 @@ There's no installer and no account, and it never connects to the internet. It u
 
 ## What it does
 
-<img src="docs/expanded.png" width="600" alt="The open notch with a song, a caught screenshot and three other files on the shelf, and a running timer">
+<img src="docs/expanded.png" width="600" alt="The open notch with a song, a caught screenshot and three other files on the shelf, a running timer, and volume and brightness sliders">
 
 - **Controls whatever is playing.** Spotify, a YouTube tab, VLC: if Windows can see it, you get the cover art, seek bar and play, pause and skip.
 - **Holds files for you.** Drag files onto the notch, switch windows, then drag them out one by one or all together. The shelf only remembers where files are, so taking one off never deletes it.
@@ -30,6 +30,7 @@ There's no installer and no account, and it never connects to the internet. It u
 - **Runs a timer.** Pick 1 to 180 minutes. The countdown stays visible while the notch is closed.
 - **Shows messages and progress from your scripts.** One command puts a render, a build or Claude Code in the notch. [How to use it](#show-your-own-messages).
 - **Stays off your browser tabs.** Over a maximized window it shrinks to a thin line, or a small countdown if a timer is running, and clicks go through to the window below. Hold the pointer at the top edge for a moment to open it.
+- **Changes volume and brightness.** Open the notch and drag the sliders.
 - **Shows volume, brightness and battery.** The notch stretches for a moment when one of them changes.
 
 | | |
@@ -121,7 +122,7 @@ On the laptop it was written on, it used about 0% CPU when idle, 2% of one core 
 ## Known limits
 
 - Windows still shows its own volume and brightness popup. There's no official way to turn that off.
-- Brightness only works on screens Windows can dim itself, which usually means laptop screens.
+- Brightness only works on screens Windows can dim itself, which usually means laptop screens. On other screens the brightness slider is hidden.
 - Dragging a file from the shelf to a folder on the same drive moves it, the same as File Explorer. Hold Ctrl to copy.
 - It catches files saved to your Downloads and Screenshots folders, but not to folders inside them.
 - The shelf empties when you quit. Your files stay where they are.
