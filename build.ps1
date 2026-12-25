@@ -1,17 +1,7 @@
-# Builds TinyNotch.exe with the C# compiler that ships with Windows. Nothing to install.
+# Builds TinyNotch.exe with Rust. The GNU toolchain brings its own linker, so Visual Studio isn't needed.
 $ErrorActionPreference = 'Stop'
-$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$wm = "$env:WINDIR\System32\WinMetadata"
-$gac = "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL"
-
-$refs = 'System.Management', 'System.Windows.Forms', 'System.Drawing', 'System.Xaml' | ForEach-Object { "/r:$_.dll" }
-$refs += 'WindowsBase', 'PresentationCore', 'PresentationFramework' | ForEach-Object { "/r:$fw\WPF\$_.dll" }
-$refs += 'Windows.Foundation', 'Windows.Media', 'Windows.Storage' | ForEach-Object { "/r:$wm\$_.winmd" }
-$refs += 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object {
-    '/r:' + (Get-ChildItem "$gac\$_" -Recurse -Filter "$_.dll" | Select-Object -First 1).FullName
-}
-
-& "$fw\csc.exe" /nologo /optimize /target:winexe /platform:x64 "/out:$PSScriptRoot\TinyNotch.exe" `
-    "/win32icon:$PSScriptRoot\src\icon.ico" "/win32manifest:$PSScriptRoot\src\app.manifest" "/resource:$PSScriptRoot\src\Ui.xaml,Ui.xaml" $refs "$PSScriptRoot\src\*.cs"
+if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { throw 'Install Rust from https://rustup.rs first, then open a new terminal.' }
+rustup run --install stable-x86_64-pc-windows-gnu cargo build --release --locked --manifest-path "$PSScriptRoot\Cargo.toml" --target-dir "$PSScriptRoot\target"
 if ($LASTEXITCODE) { throw 'Build failed' }
+Copy-Item "$PSScriptRoot\target\release\TinyNotch.exe" "$PSScriptRoot\TinyNotch.exe"
 'Built TinyNotch.exe'
