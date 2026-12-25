@@ -1,0 +1,95 @@
+<div align="center">
+
+<img src="docs/logo.png" width="96" alt="TinyNotch logo">
+
+# TinyNotch
+
+**A Mac-style notch for Windows, in a 78 KB exe.**
+
+[![Build](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml/badge.svg)](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/Dszae/TinyNotch)](https://github.com/Dszae/TinyNotch/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[**Download TinyNotch.exe**](https://github.com/Dszae/TinyNotch/releases/latest/download/TinyNotch.exe)
+
+<img src="docs/demo.gif" width="820" alt="TinyNotch showing music, opening on hover, holding files, running a timer and showing the volume">
+
+</div>
+
+TinyNotch puts a small black notch at the top of your screen. It stays out of the way until you play something, change the volume, drop a file on it or hover over it.
+
+There's no installer and no account, and it never connects to the internet. It uses the .NET Framework that already comes with Windows 11.
+
+## What it does
+
+<img src="docs/expanded.png" width="600" alt="The open notch with a song, four files on the shelf and a running timer">
+
+- **Controls whatever is playing.** Spotify, a YouTube tab, VLC: if Windows can see it, you get the cover art, seek bar and play, pause and skip.
+- **Holds files for you.** Drag files onto the notch, switch windows, then drag them out one by one or all together. The shelf only remembers where files are, so taking one off never deletes it.
+- **Runs a timer.** Pick 1 to 180 minutes. The countdown stays visible while the notch is closed.
+- **Shows volume, brightness and battery.** The notch stretches for a moment when one of them changes.
+
+| | |
+|---|---|
+| Music, files and a timer, closed | <img src="docs/compact.png" width="420" alt="Closed notch with cover art, file count, countdown and sound bars"> |
+| Volume | <img src="docs/volume.png" width="420" alt="Volume at 60%"> |
+| Brightness | <img src="docs/brightness.png" width="420" alt="Brightness at 80%"> |
+| Charger plugged in | <img src="docs/battery.png" width="420" alt="Battery charging at 76%"> |
+
+It also hides behind fullscreen games and videos, never takes keyboard focus, and lets clicks through everywhere around it.
+
+## Install
+
+1. [Download `TinyNotch.exe`](https://github.com/Dszae/TinyNotch/releases/latest/download/TinyNotch.exe) and put it somewhere permanent.
+2. Open it. The exe isn't code-signed, so Windows SmartScreen may warn you. Choose **More info**, then **Run anyway**, or build it yourself with the steps below.
+3. Right-click the tray icon to start it with Windows, move it to another display or quit.
+
+To remove it, turn off **Start with Windows**, quit, and delete the exe.
+
+**Requirements:** 64-bit Windows 11. Windows 10 should work too, but nobody has tested it yet. If you try it, [tell me how it went](https://github.com/Dszae/TinyNotch/issues).
+
+## Build it yourself
+
+You don't need Visual Studio or an SDK. Windows already includes a C# compiler, and the build script uses it:
+
+```powershell
+git clone https://github.com/Dszae/TinyNotch
+cd TinyNotch
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+It takes a few seconds. To run the self-test, which drives the real window and saves a picture of each state:
+
+```powershell
+.\TinyNotch.exe --selftest shots
+```
+
+## How it works
+
+About 1,000 lines of C# and one XAML file, with no packages.
+
+| File | What's in it |
+|---|---|
+| [`src/App.cs`](src/App.cs) | The window, animation, shelf, timer and tray menu |
+| [`src/Media.cs`](src/Media.cs) | Media sessions, and choosing which app to show |
+| [`src/Native.cs`](src/Native.cs) | Volume, output level and other Win32 calls |
+| [`src/Ui.xaml`](src/Ui.xaml) | The layout |
+
+On the laptop it was written on, it used about 0% CPU when idle, 2% of one core while music played, and around 150 MB of memory. The download is tiny; the memory use isn't, because WPF needs most of it.
+
+## Known limits
+
+- Windows still shows its own volume and brightness popup. There's no official way to turn that off.
+- Brightness only works on screens Windows can dim itself, which usually means laptop screens.
+- Dragging a file from the shelf to a folder on the same drive moves it, the same as File Explorer. Hold Ctrl to copy.
+- The shelf empties when you quit. Your files stay where they are.
+
+## Ideas for later
+
+Next calendar event, Bluetooth device battery, clipboard history and notifications. If you want one of these, or something else, [open an issue](https://github.com/Dszae/TinyNotch/issues). Pull requests are welcome, and small ones get reviewed fastest.
+
+If TinyNotch earns a spot on your screen, a star helps other people find it.
+
+## License
+
+[MIT](LICENSE). TinyNotch isn't affiliated with Apple or Microsoft. The song in the screenshots is made up.

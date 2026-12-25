@@ -1,0 +1,183 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      HorizontalAlignment="Center" VerticalAlignment="Top" UseLayoutRounding="True"
+      TextElement.FontFamily="Segoe UI Variable Text, Segoe UI" TextElement.FontSize="13" TextElement.Foreground="White">
+  <Grid.Resources>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="IconButton" TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Width" Value="32"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bg" Background="Transparent" CornerRadius="16">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#38383A"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Background" Value="#545456"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="SeekPart" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Grid Background="Transparent"><Border Height="4" Background="{TemplateBinding Background}"/></Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Grid.Resources>
+
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+  </Grid.ColumnDefinitions>
+
+  <!-- The concave corners where the notch meets the screen edge -->
+  <Path Grid.Column="0" Margin="0,0,-1,0" VerticalAlignment="Top" Fill="Black" Data="M0,0 L9,0 L9,8 L8,8 A8,8 0 0 0 0,0 Z"/>
+  <Path Grid.Column="2" Margin="-1,0,0,0" VerticalAlignment="Top" Fill="Black" Data="M9,0 L0,0 L0,8 L1,8 A8,8 0 0 1 9,0 Z"/>
+
+  <Border x:Name="Pill" Grid.Column="1" Width="150" Height="20" Background="Black" ClipToBounds="True" AllowDrop="True">
+    <Grid>
+
+      <!-- Collapsed, with something going on -->
+      <Grid x:Name="Compact" Width="220" Height="32" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+        <StackPanel Orientation="Horizontal" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <Border x:Name="MiniArt" Width="20" Height="20" CornerRadius="5" Background="#38383A" Margin="0,0,8,0"/>
+          <TextBlock x:Name="MiniClock" Text="&#xE916;" Foreground="#FF9F0A" FontFamily="{StaticResource Icons}" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center"/>
+          <StackPanel x:Name="MiniShelf" Orientation="Horizontal">
+            <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Center"/>
+            <TextBlock x:Name="MiniShelfCount" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,14,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock x:Name="MiniTimer" Foreground="#FF9F0A" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+          <StackPanel x:Name="Bars" Orientation="Horizontal" Height="16" Margin="10,0,0,0"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Volume, brightness, battery, timer finished -->
+      <Grid x:Name="Hud" Width="300" Height="38" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+        <Grid Margin="16,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="HudIcon" FontFamily="{StaticResource Icons}" FontSize="17" VerticalAlignment="Center"/>
+          <Border x:Name="HudTrack" Grid.Column="1" Width="188" Height="5" CornerRadius="2.5" Background="#38383A" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border x:Name="HudFill" HorizontalAlignment="Left" CornerRadius="2.5" Width="0"/>
+          </Border>
+          <TextBlock x:Name="HudText" Grid.Column="2" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </Grid>
+      </Grid>
+
+      <!-- Hovered -->
+      <Grid x:Name="Expanded" Width="520" Height="204" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+        <Grid Margin="20,18,20,20">
+          <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="14"/><RowDefinition Height="64"/></Grid.RowDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+
+          <Grid Grid.ColumnSpan="3">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="88"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border CornerRadius="14" Background="#1C1C1E">
+              <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="26" Foreground="#8E8E93" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <Border x:Name="Art" CornerRadius="14"/>
+            <Grid Grid.Column="2">
+              <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock x:Name="SongTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="SongArtist" Foreground="#A1A1A6" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="Prev" Style="{StaticResource IconButton}" Content="&#xE892;" AutomationProperties.Name="Previous track"/>
+                  <Button x:Name="Play" Style="{StaticResource IconButton}" Content="&#xE768;" FontSize="20" Width="40" Height="40" AutomationProperties.Name="Play or pause"/>
+                  <Button x:Name="Next" Style="{StaticResource IconButton}" Content="&#xE893;" AutomationProperties.Name="Next track"/>
+                </StackPanel>
+              </Grid>
+              <Grid x:Name="SeekRow" Grid.Row="1">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="Elapsed" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                <Slider x:Name="Seek" Grid.Column="1" Margin="10,0" Height="18" Focusable="False" AutomationProperties.Name="Track position">
+                  <Slider.Template>
+                    <ControlTemplate TargetType="Slider">
+                      <Track x:Name="PART_Track">
+                        <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="White"/></Track.DecreaseRepeatButton>
+                        <Track.Thumb>
+                          <Thumb Width="10" Height="10" Focusable="False">
+                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White"/></ControlTemplate></Thumb.Template>
+                          </Thumb>
+                        </Track.Thumb>
+                        <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SeekPart}" Background="#48484A"/></Track.IncreaseRepeatButton>
+                      </Track>
+                    </ControlTemplate>
+                  </Slider.Template>
+                </Slider>
+                <TextBlock x:Name="Total" Grid.Column="2" FontSize="11" Foreground="#A1A1A6" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+              </Grid>
+            </Grid>
+          </Grid>
+
+          <Border Grid.Row="2" CornerRadius="14" Background="#1C1C1E">
+            <Grid>
+              <TextBlock x:Name="ShelfHint" Text="Drop files here to hold them" Foreground="#A1A1A6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ScrollViewer x:Name="ShelfScroll" Margin="6,0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                <ItemsControl x:Name="Shelf" Focusable="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border x:Name="Chip" Width="62" Height="56" CornerRadius="10" Background="Transparent" ToolTip="{Binding Tip}">
+                        <Grid>
+                          <StackPanel VerticalAlignment="Center">
+                            <Image Source="{Binding Icon}" Width="26" Height="26" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding Label}" FontSize="11" Margin="4,3,4,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                          </StackPanel>
+                          <Button x:Name="Remove" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="9" Width="20" Height="20"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Hidden" AutomationProperties.Name="Remove from shelf"/>
+                        </Grid>
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <Trigger SourceName="Chip" Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Chip" Property="Background" Value="#2C2C2E"/>
+                          <Setter TargetName="Remove" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="2" Grid.Column="2" CornerRadius="14" Background="#1C1C1E">
+            <Grid Margin="8,0">
+              <Grid x:Name="TimerSetup">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="TimerLess" Style="{StaticResource IconButton}" Content="&#xE738;" FontSize="12" Width="28" Height="28" AutomationProperties.Name="Less time"/>
+                <TextBlock x:Name="TimerMinutes" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Button x:Name="TimerMore" Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="12" Width="28" Height="28" AutomationProperties.Name="More time"/>
+                <Button x:Name="TimerStart" Grid.Column="3" Style="{StaticResource IconButton}" Content="&#xE768;" Foreground="#FF9F0A" AutomationProperties.Name="Start timer"/>
+              </Grid>
+              <Grid x:Name="TimerRunning" Visibility="Collapsed">
+                <TextBlock x:Name="TimerLeft" FontSize="24" FontWeight="SemiBold" Foreground="#FF9F0A" Typography.NumeralAlignment="Tabular" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                <Button x:Name="TimerCancel" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="12" HorizontalAlignment="Right" AutomationProperties.Name="Cancel timer"/>
+              </Grid>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
+</Grid>
