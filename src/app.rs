@@ -635,7 +635,7 @@ impl App {
 
     pub fn on_timer(&mut self, id: usize) {
         match id {
-            HOVER_IN => { self.stop(HOVER_IN); if self.cursor_on_pill(H) { self.expand() } }
+            HOVER_IN => { self.stop(HOVER_IN); if !self.pinned && self.cursor_on_pill(H) { self.expand() } }
             EDGE => {
                 self.edge_ticks = if !self.pinned && self.cursor_on_pill(4.0) { self.edge_ticks + 1 } else { 0 };
                 if self.edge_ticks >= 4 { self.expand() }
