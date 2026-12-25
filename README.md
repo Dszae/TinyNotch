@@ -4,7 +4,7 @@
 
 # TinyNotch
 
-**A Mac-style notch for Windows, in a 113 KB exe.**
+**A Mac-style notch for Windows, in one 580 KB exe.**
 
 [![Build](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml/badge.svg)](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Dszae/TinyNotch)](https://github.com/Dszae/TinyNotch/releases/latest)
@@ -18,7 +18,7 @@
 
 TinyNotch puts a small black notch at the top of your screen. It stays out of the way until you play something, take a screenshot, change the volume, drop a file on it or hover over it.
 
-There's no installer and no account, and it never connects to the internet. It uses the .NET Framework that already comes with Windows 11.
+There's no installer and no account, and it never connects to the internet. It's written in Rust and needs nothing else installed.
 
 ## What it does
 
@@ -91,7 +91,7 @@ Claude Code may show a harmless hook error if TinyNotch isn't running.
 
 ## Build it yourself
 
-You don't need Visual Studio or an SDK. Windows already includes a C# compiler, and the build script uses it:
+You need [Rust](https://rustup.rs). You don't need Visual Studio: the build script uses Rust's GNU toolchain, which has its own linker, and downloads it if it's missing.
 
 ```powershell
 git clone https://github.com/Dszae/TinyNotch
@@ -99,7 +99,7 @@ cd TinyNotch
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-It takes a few seconds. To run the self-test, which drives the real window and saves a picture of each state:
+The first build takes about a minute. To run the self-test, which drives the real window and saves a picture of each state:
 
 ```powershell
 .\TinyNotch.exe --selftest shots
@@ -107,17 +107,21 @@ It takes a few seconds. To run the self-test, which drives the real window and s
 
 ## How it works
 
-About 1,700 lines of C#, tests included, and one XAML file, with no packages.
+About 2,700 lines of Rust, tests included. The only direct dependencies are Microsoft's [`windows`](https://crates.io/crates/windows) and `windows-core` crates, which give Rust access to the Windows API. `Cargo.lock` holds two of their helper crates at 0.3.0, because later versions need a tool the GNU toolchain doesn't fully include. Avoid a plain `cargo update`.
 
 | File | What's in it |
 |---|---|
-| [`src/App.cs`](src/App.cs) | The window, animation, shelf, timer, script messages and tray menu |
-| [`src/Media.cs`](src/Media.cs) | Media sessions, and choosing which app to show |
-| [`src/Native.cs`](src/Native.cs) | Volume, output level, image previews and other Win32 calls |
-| [`src/Ui.xaml`](src/Ui.xaml) | The layout |
-| [`src/SelfTest.cs`](src/SelfTest.cs) | The self-test |
+| [`src/main.rs`](src/main.rs) | Startup, the window and script messages |
+| [`src/app.rs`](src/app.rs) | What the notch shows, layout, animation, mouse, shelf and timer |
+| [`src/draw.rs`](src/draw.rs) | Drawing with Direct2D |
+| [`src/media.rs`](src/media.rs) | Media sessions, and choosing which app to show |
+| [`src/native.rs`](src/native.rs) | Volume, brightness, image previews, folder watching and the registry |
+| [`src/shell.rs`](src/shell.rs) | Dragging files in and out, and the tray icon |
+| [`src/access.rs`](src/access.rs) | Screen reader support |
+| [`src/selftest.rs`](src/selftest.rs) | The self-test |
+| [`build.rs`](build.rs) | Puts the icon, version and manifest into the exe |
 
-On the laptop it was written on, it used about 0% CPU when idle, 2% of one core while music played, and around 150 MB of memory. The download is tiny; the memory use isn't, because WPF needs most of it.
+On the laptop it was written on, it uses about 0% CPU when idle and around 40 MB of memory. Its private share starts at 8 MB and was 27 MB after a few minutes of heavy use.
 
 ## Known limits
 
