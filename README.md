@@ -107,7 +107,7 @@ It takes a few seconds. To run the self-test, which drives the real window and s
 
 ## How it works
 
-About 1,500 lines of C#, tests included, and one XAML file, with no packages.
+About 1,700 lines of C#, tests included, and one XAML file, with no packages.
 
 | File | What's in it |
 |---|---|
