@@ -15,7 +15,7 @@ jobs:
         run: |
           $p = Start-Process ./TinyNotch.exe -ArgumentList '--selftest', 'shots' -PassThru
           $null = $p.Handle
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Self-test timed out' }
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Self-test timed out' }
           Get-Content shots/result.txt
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4

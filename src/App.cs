@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Management;
 using System.Reflection;
+using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,7 +25,7 @@ using Rectangle = System.Windows.Shapes.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("TinyNotch")]
 [assembly: AssemblyProduct("TinyNotch")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 public class Chip
 {
@@ -35,20 +38,23 @@ public class Chip
 class Notch : Window
 {
     const string SettingsKey = @"Software\TinyNotch", RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const double W = 600, H = 240;
+    const double W = 600, H = 270;
 
     static readonly Brush White = Brushes.White;
     static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58));
     static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
+    static readonly Brush Blue = new SolidColorBrush(Color.FromRgb(0x4D, 0xA3, 0xFF));
     static readonly Brush Orange = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A));
 
     readonly FrameworkElement ui;
     readonly Border pill, miniArt, art, hudFill, hudTrack;
     readonly FrameworkElement compact, hud, expandedView;
+    readonly FrameworkElement tuckedView;
     readonly Slider seek;
     readonly List<Rectangle> bars = new List<Rectangle>();
     readonly DispatcherTimer hoverIn = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
     readonly DispatcherTimer hoverOut = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+    readonly DispatcherTimer edge = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
     readonly DispatcherTimer hudOff = new DispatcherTimer();
     readonly DispatcherTimer meter = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(66) };
     readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -57,6 +63,11 @@ class Notch : Window
 
     public readonly Media Media = new Media();
     public readonly List<string> Files = new List<string>();
+    readonly List<string> caught = new List<string>(); // files the shelf added by itself, oldest first
+    readonly Dictionary<string, long> arriving = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase); // path, last seen size
+    readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
+    string[] draggedNames = new string[0];
+    DateTime draggedAt;
     public bool PinnedForTest;
     public bool IsExpanded { get; private set; }
     public DateTime? TimerEnd { get; private set; }
@@ -66,9 +77,11 @@ class Notch : Window
     Forms.NotifyIcon tray;
     IntPtr hwnd;
     FrameworkElement shown;
-    int outsideTicks, timerMinutes = 10, lastBattery = -1;
+    Size shownSize;
+    string activity;
+    int edgeTicks, outsideTicks, timerMinutes = 10, lastBattery = -1;
     bool? wasPlugged;
-    bool draggingOut, seeking;
+    bool draggingOut, seeking, tucked, line;
     Chip pressed;
     Point pressedAt;
 
@@ -92,6 +105,7 @@ class Notch : Window
         pill = Find<Border>("Pill"); miniArt = Find<Border>("MiniArt"); art = Find<Border>("Art");
         hudFill = Find<Border>("HudFill"); hudTrack = Find<Border>("HudTrack");
         compact = Find<FrameworkElement>("Compact"); hud = Find<FrameworkElement>("Hud"); expandedView = Find<FrameworkElement>("Expanded");
+        tuckedView = Find<FrameworkElement>("Tucked");
         seek = Find<Slider>("Seek");
 
         for (int i = 0; i < 4; i++)
@@ -111,6 +125,7 @@ class Notch : Window
         WireMedia();
         WireShelf();
         WireTimer();
+        Find<Button>("ActivityClose").Click += (s, e) => SetActivity(null, 0);
         hudOff.Tick += (s, e) => { hudOff.Stop(); Refresh(); };
         tick.Tick += (s, e) => Tick();
         meter.Tick += (s, e) => DrawLevels();
@@ -136,6 +151,8 @@ class Notch : Window
         CheckBattery();
         Media.Start();
         BuildTray();
+        Listen();
+        if (!PinnedForTest && CatchFiles) Watch(Native.CatchFolders());
         tick.Start();
     }
 
@@ -152,6 +169,7 @@ class Notch : Window
         SystemEvents.PowerModeChanged -= OnPowerChanged;
         if (brightness != null) brightness.Dispose();
         audio.Close();
+        Watch(new string[0]);
         tray.Dispose();
         base.OnClosed(e);
     }
@@ -191,22 +209,55 @@ class Notch : Window
         return CoversScreen(r, CurrentScreen().Bounds, titleBar, Native.IsZoomed(w)) && !ShellWindows.Contains(Native.ClassName(w));
     }
 
+    // Looks just beside the notch's own window, so it sees what the notch sits on even when another app has focus.
+    bool OverMaximizedWindow()
+    {
+        var b = CurrentScreen().Bounds;
+        int x = b.Left + b.Width / 2, gap = (int)((W / 2 + 10) * Native.ScaleAt(x, b.Top));
+        return Native.IsZoomed(Native.GetAncestor(Native.WindowFromPoint(new Native.POINT { X = x - gap, Y = b.Top + 2 }), 2)); // GA_ROOT
+    }
+
+    public void Tuck(bool on)
+    {
+        if (on == tucked) return;
+        tucked = on;
+        Refresh();
+    }
+
+    // As a thin line or a small countdown the notch lets clicks through to the window below, so hovering goes by the edge timer.
+    void SetLine(bool on)
+    {
+        if (on == line) return;
+        line = on;
+        Find<FrameworkElement>("EarLeft").Visibility = Find<FrameworkElement>("EarRight").Visibility = Show(!on);
+        int style = Native.GetWindowLong(hwnd, -20);
+        Native.SetWindowLong(hwnd, -20, on ? style | 0x20 : style & ~0x20); // WS_EX_TRANSPARENT
+        edgeTicks = 0;
+        edge.IsEnabled = on;
+    }
+
     // ---- What the pill shows ----
 
     void Refresh()
     {
-        bool timer = TimerEnd != null, music = Media.Playing && Media.HasTrack, files = Files.Count > 0;
+        bool timer = TimerEnd != null, music = Media.Playing && Media.HasTrack, files = Files.Count > 0, active = activity != null;
 
         miniArt.Visibility = Show(music);
         Find<FrameworkElement>("Bars").Visibility = Show(music);
         Find<FrameworkElement>("MiniClock").Visibility = Show(timer && !music);
         Find<FrameworkElement>("MiniShelf").Visibility = Show(files);
         Find<TextBlock>("MiniShelfCount").Text = Files.Count.ToString();
-        Find<TextBlock>("MiniTimer").Visibility = Show(timer);
+        Find<TextBlock>("MiniTimer").Visibility = Find<TextBlock>("TuckedTimer").Visibility = Show(timer);
+        foreach (var name in new[] { "MiniActivity", "MiniProgress", "TuckedProgress", "ActivityRow" }) Find<FrameworkElement>(name).Visibility = Show(active);
+        compact.Width = active ? 320 : 220;
+        expandedView.Height = active ? 238 : 204;
 
-        if (IsExpanded) Morph(expandedView, 520, 204);
+        SetLine(tucked && !IsExpanded && !hudOff.IsEnabled);
+        if (IsExpanded) Morph(expandedView, 520, expandedView.Height);
         else if (hudOff.IsEnabled) Morph(hud, 300, 38);
-        else if (timer || music || files) Morph(compact, 220, 32);
+        else if (tucked && (timer || active)) Morph(tuckedView, timer && active ? 110 : 64, 18);
+        else if (tucked) Morph(null, 150, 3);
+        else if (timer || music || files || active) Morph(compact, compact.Width, 32);
         else Morph(null, 150, 20);
 
         meter.IsEnabled = music && shown == compact && ui.IsVisible;
@@ -216,8 +267,9 @@ class Notch : Window
 
     void Morph(FrameworkElement view, double width, double height)
     {
-        if (view == shown) return;
+        if (view == shown && shownSize == new Size(width, height)) return;
         shown = view;
+        shownSize = new Size(width, height);
 
         // Follows the Windows "Animation effects" accessibility setting.
         var time = TimeSpan.FromMilliseconds(!SystemParameters.ClientAreaAnimation ? 0 : view == expandedView ? 420 : 300);
@@ -227,7 +279,7 @@ class Notch : Window
         pill.BeginAnimation(WidthProperty, new DoubleAnimation(width, time) { EasingFunction = ease });
         pill.BeginAnimation(HeightProperty, new DoubleAnimation(height, time) { EasingFunction = ease });
 
-        foreach (var v in new[] { compact, hud, expandedView })
+        foreach (var v in new[] { compact, hud, expandedView, tuckedView })
         {
             v.IsHitTestVisible = v == view;
             v.BeginAnimation(OpacityProperty, new DoubleAnimation(v == view ? 1 : 0, TimeSpan.FromMilliseconds(v == view ? 220 : 90))
@@ -239,7 +291,7 @@ class Notch : Window
     {
         var i = Find<TextBlock>("HudIcon");
         i.Text = icon; i.Foreground = color;
-        hudTrack.Visibility = level == null ? Visibility.Hidden : Visibility.Visible;
+        hudTrack.Visibility = Show(level != null);
         hudFill.Background = color;
         hudFill.Width = hudTrack.Width * Math.Max(0, Math.Min(1, level ?? 0));
         Find<TextBlock>("HudText").Text = text;
@@ -259,6 +311,12 @@ class Notch : Window
         pill.MouseLeave += (s, e) => hoverIn.Stop();
         hoverIn.Tick += (s, e) => { hoverIn.Stop(); if (CursorOnPill()) Expand(); };
 
+        edge.Tick += (s, e) =>
+        {
+            edgeTicks = !PinnedForTest && CursorOnPill(4) ? edgeTicks + 1 : 0;
+            if (edgeTicks >= 4) Expand();
+        };
+
         // Mouse events don't arrive during a file drag, so closing goes by the real cursor position.
         hoverOut.Tick += (s, e) =>
         {
@@ -267,12 +325,12 @@ class Notch : Window
         };
     }
 
-    bool CursorOnPill()
+    bool CursorOnPill(double depth = H)
     {
         Native.POINT p;
         if (!ui.IsVisible || !Native.GetCursorPos(out p)) return false;
         var local = pill.PointFromScreen(new Point(p.X, p.Y));
-        return new Rect(0, 0, pill.ActualWidth, pill.ActualHeight).Contains(local);
+        return new Rect(0, 0, pill.ActualWidth, Math.Min(depth, pill.ActualHeight)).Contains(local);
     }
 
     public void Expand()
@@ -404,8 +462,82 @@ class Notch : Window
 
     static bool Exists(string path) { return File.Exists(path) || Directory.Exists(path); }
 
+    // ---- Catching new screenshots and downloads ----
+
+    const int MaxCaught = 5;
+    static readonly string[] Unfinished = { ".crdownload", ".part", ".partial", ".opdownload", ".download", ".tmp" };
+
+    static bool CatchFiles
+    {
+        get { return !0.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\" + SettingsKey, "CatchFiles", 1)); }
+        set { Registry.SetValue(@"HKEY_CURRENT_USER\" + SettingsKey, "CatchFiles", value ? 1 : 0); }
+    }
+
+    // Replaces whatever was watched before; no folders turns it off.
+    public void Watch(IEnumerable<string> folders)
+    {
+        foreach (var w in watchers) w.Dispose();
+        watchers.Clear();
+        arriving.Clear();
+        foreach (var folder in folders.Where(Directory.Exists))
+        {
+            var w = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName };
+            w.Created += (s, e) => Arrive(w, e.FullPath);
+            // Browsers rename a finished download. Any other rename is the user tidying up.
+            w.Renamed += (s, e) => { if (IsUnfinished(e.OldFullPath)) Arrive(w, e.FullPath); };
+            w.EnableRaisingEvents = true;
+            watchers.Add(w);
+        }
+    }
+
+    static bool IsUnfinished(string path) { return Unfinished.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
+
+    void Arrive(FileSystemWatcher from, string path)
+    {
+        if (IsUnfinished(path)) return;
+        Dispatcher.BeginInvoke(new Action(() => { if (watchers.Contains(from)) arriving[path] = -1; }));
+    }
+
+    void CheckArrivals()
+    {
+        foreach (var path in arriving.Keys.ToList())
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                if (!file.Exists || (file.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.Temporary)) != 0) { arriving.Remove(path); continue; }
+                using (file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { } // fails while something is still writing
+                if (file.Length == 0)
+                {
+                    // Firefox holds the name with an empty file, then renames the real one over it.
+                    if (DateTime.UtcNow - file.CreationTimeUtc > TimeSpan.FromMinutes(1)) arriving.Remove(path);
+                    continue;
+                }
+                if (arriving[path] != file.Length) { arriving[path] = file.Length; continue; }
+                arriving.Remove(path);
+                Catch(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { arriving.Remove(path); }
+        }
+        var gone = caught.Where(f => !File.Exists(f)).ToList();
+        if (gone.Count > 0 && !draggingOut) RemoveFiles(gone);
+    }
+
+    void Catch(string path)
+    {
+        // Dragging a file from the shelf into Downloads shouldn't bring it straight back.
+        bool justDragged = draggingOut || DateTime.UtcNow - draggedAt < TimeSpan.FromSeconds(10);
+        if (Files.Contains(path, StringComparer.OrdinalIgnoreCase) || justDragged && draggedNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)) return;
+        Files.Insert(0, path);
+        caught.Add(path);
+        if (caught.Count > MaxCaught) RemoveFiles(new[] { caught[0] }); else DrawShelf();
+        if (!hudOff.IsEnabled) ShowHud("\uE8B7", White, null, Path.GetFileName(path), 2.5);
+    }
+
     public void AddFiles(IEnumerable<string> paths)
     {
+        if (paths != null) caught.RemoveAll(f => paths.Contains(f, StringComparer.OrdinalIgnoreCase)); // dropped by hand, so it stays
         Files.AddRange((paths ?? new string[0]).Where(Exists).Except(Files, StringComparer.OrdinalIgnoreCase).ToList());
         DrawShelf();
     }
@@ -414,6 +546,7 @@ class Notch : Window
     {
         var gone = paths.ToList();
         Files.RemoveAll(gone.Contains);
+        caught.RemoveAll(gone.Contains);
         DrawShelf();
     }
 
@@ -422,6 +555,7 @@ class Notch : Window
         var present = paths.Where(Exists).ToArray();
         if (present.Length == 0) { RemoveFiles(paths); return; }
         draggingOut = true;
+        draggedNames = present.Select(Path.GetFileName).ToArray();
         try
         {
             var result = DragDrop.DoDragDrop(pill, new DataObject(DataFormats.FileDrop, present), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
@@ -429,18 +563,21 @@ class Notch : Window
             if (result != DragDropEffects.None) RemoveFiles(paths);
             else RemoveFiles(paths.Where(p => !Exists(p)));
         }
-        finally { draggingOut = false; }
+        finally { draggingOut = false; draggedAt = DateTime.UtcNow; }
     }
 
     void DrawShelf()
     {
+        var icons = chips.Where(c => c.Paths.Count == 1).ToDictionary(c => c.Paths[0], c => c.Icon);
         chips.Clear();
         if (Files.Count > 1)
             chips.Add(new Chip { Paths = Files.ToList(), Label = "All " + Files.Count, Tip = "Drag every file at once", Icon = Native.FileIcon(Path.GetTempPath()) });
         foreach (var f in Files)
         {
             var name = Path.GetFileName(f.TrimEnd('\\'));
-            chips.Add(new Chip { Paths = new List<string> { f }, Label = name == "" ? f : name, Tip = f, Icon = Native.FileIcon(f) });
+            ImageSource icon;
+            if (!icons.TryGetValue(f, out icon)) icon = Native.Preview(f) ?? Native.FileIcon(f);
+            chips.Add(new Chip { Paths = new List<string> { f }, Label = name == "" ? f : name, Tip = f, Icon = icon });
         }
         Find<FrameworkElement>("ShelfHint").Visibility = Show(Files.Count == 0);
         Refresh();
@@ -478,7 +615,7 @@ class Notch : Window
         if (TimerEnd == null) return;
         var left = Clock(Math.Ceiling(Math.Max(0, (TimerEnd.Value - DateTime.UtcNow).TotalSeconds)));
         Find<TextBlock>("TimerLeft").Text = left;
-        Find<TextBlock>("MiniTimer").Text = left;
+        Find<TextBlock>("MiniTimer").Text = Find<TextBlock>("TuckedTimer").Text = left;
     }
 
     void FinishTimer()
@@ -495,6 +632,86 @@ class Notch : Window
     {
         var t = TimeSpan.FromSeconds(Math.Floor(seconds));
         return t.TotalHours >= 1 ? (int)t.TotalHours + t.ToString(@"\:mm\:ss") : t.Minutes + t.ToString(@"\:ss");
+    }
+
+    // ---- Live activities: TinyNotch.exe --show "Rendering" --progress 60 ----
+
+    // One pipe per Windows session, like the single-instance mutex.
+    public static string PipeName = "TinyNotch-" + System.Diagnostics.Process.GetCurrentProcess().SessionId;
+
+    // The message is the progress (or nothing), a line break, then the text. No text clears the activity.
+    public static string Message(string[] args)
+    {
+        int progress;
+        if (args.Length == 1 && args[0] == "--clear") return "\n";
+        if (args.Length < 2 || args[0] != "--show" || args[1].Trim() == "") return null;
+        var text = "\n" + args[1].Substring(0, Math.Min(200, args[1].Length));
+        if (args.Length == 2) return text;
+        return args.Length == 4 && args[2] == "--progress" && int.TryParse(args[3], out progress) ? progress + text : null;
+    }
+
+    public static int Send(string message)
+    {
+        try
+        {
+            using (var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out))
+            {
+                pipe.Connect(2000);
+                var bytes = Encoding.UTF8.GetBytes(message);
+                pipe.Write(bytes, 0, bytes.Length);
+                pipe.WaitForPipeDrain();
+            }
+            return 0;
+        }
+        catch (Exception x)
+        {
+            if (x is TimeoutException || x is IOException || x is UnauthorizedAccessException) return 1; // the notch isn't running
+            throw;
+        }
+    }
+
+    async void Listen()
+    {
+        var buffer = new byte[2048]; // Send caps the text, so one read gets the whole message
+        while (true)
+        {
+            try
+            {
+                using (var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+                {
+                    await pipe.WaitForConnectionAsync();
+                    var read = pipe.ReadAsync(buffer, 0, buffer.Length);
+                    if (await Task.WhenAny(read, Task.Delay(1000)) == read) Receive(Encoding.UTF8.GetString(buffer, 0, await read));
+                    else buffer = new byte[2048]; // the stuck read still owns the old one
+                }
+            }
+            catch (IOException) { } // the sender went away
+        }
+    }
+
+    void Receive(string message)
+    {
+        int cut = message.IndexOf('\n'), progress;
+        if (cut < 0) return;
+        bool hasProgress = int.TryParse(message.Substring(0, cut), out progress);
+        var text = string.Join(" ", message.Substring(cut + 1).Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+        if (text == "") SetActivity(null, 0);
+        else if (!hasProgress) ShowHud("\uEA8F", Blue, null, text, 6);
+        else if (progress < 100) SetActivity(text, Math.Max(0, progress));
+        else
+        {
+            SetActivity(null, 0);
+            ShowHud("\uE73E", Green, null, text, 4);
+        }
+    }
+
+    void SetActivity(string text, int progress)
+    {
+        activity = text;
+        Find<TextBlock>("MiniActivity").Text = Find<TextBlock>("ActivityText").Text = text ?? "";
+        Find<TextBlock>("MiniProgress").Text = Find<TextBlock>("TuckedProgress").Text = Find<TextBlock>("ActivityPercent").Text = progress + "%";
+        Find<Border>("ActivityFill").Width = Find<Border>("ActivityTrack").Width * progress / 100;
+        Refresh();
     }
 
     // ---- Battery, brightness ----
@@ -540,11 +757,13 @@ class Notch : Window
             ui.Visibility = hide ? Visibility.Hidden : Visibility.Visible;
             if (hide) Collapse(); else { Place(); Refresh(); }
         }
+        if (!hide && !PinnedForTest) Tuck(OverMaximizedWindow());
         if (TimerEnd != null)
         {
             if (DateTime.UtcNow >= TimerEnd) FinishTimer(); else DrawTimer();
         }
         if (IsExpanded) DrawMediaTime();
+        CheckArrivals();
         CheckBattery();
     }
 
@@ -571,6 +790,9 @@ class Notch : Window
             menu.Items.Add(item);
         }
         menu.Items.Add(new Forms.ToolStripSeparator());
+        var catching = new Forms.ToolStripMenuItem("Put new screenshots and downloads on the shelf") { Checked = CatchFiles };
+        catching.Click += (s, e) => { CatchFiles = !catching.Checked; Watch(CatchFiles ? Native.CatchFolders() : new string[0]); };
+        menu.Items.Add(catching);
         var command = "\"" + Assembly.GetExecutingAssembly().Location + "\"";
         var startup = new Forms.ToolStripMenuItem("Start with Windows");
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey)) startup.Checked = key != null && command.Equals(key.GetValue("TinyNotch"));
@@ -586,7 +808,13 @@ class Notch : Window
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length > 0 && (args[0] == "--show" || args[0] == "--clear"))
+        {
+            var message = Message(args);
+            return message == null ? 2 : Send(message);
+        }
         bool test = args.Length == 2 && args[0] == "--selftest", first;
+        if (test) PipeName += "-test";
         using (new Mutex(true, test ? "TinyNotchSelfTest" : "TinyNotch", out first))
         {
             if (!first) return 0;

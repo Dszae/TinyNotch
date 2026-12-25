@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,8 +43,26 @@ static class SelfTest
         var max = new Native.RECT { Left = -8, Top = -8, Right = 1928, Bottom = 1088 };
         Check("fullscreen vs maximized", Notch.CoversScreen(exact, mon, false, false) && !Notch.CoversScreen(max, mon, true, true) && !Notch.CoversScreen(new Native.RECT { Right = 1920, Bottom = 1040 }, mon, false, false));
 
+        Check("command line", Notch.Message(new[] { "--show", "Hi" }) == "\nHi" && Notch.Message(new[] { "--show", "Hi", "--progress", "60" }) == "60\nHi" && Notch.Message(new[] { "--clear" }) == "\n"
+            && Notch.Message(new[] { "--show" }) == null && Notch.Message(new[] { "--show", " " }) == null && Notch.Message(new[] { "--show", "Hi", "--progress", "x" }) == null && Notch.Message(new[] { "--show", new string('x', 999) }).Length == 201);
+
         await Task.Delay(1500);
         await Snap(n, dir, "1-idle");
+
+        n.Tuck(true);
+        await Task.Delay(700);
+        Check("tucks to a line, height " + PillHeight(n), PillHeight(n) <= 4); // display scaling rounds it to whole pixels
+        Check("line lets clicks through", ClickThrough(n));
+        await Snap(n, dir, "1-tucked");
+        n.Expand();
+        await Task.Delay(700);
+        Check("opens from the line", PillHeight(n) == 204 && !ClickThrough(n));
+        n.Collapse();
+        await Task.Delay(700);
+        Check("goes back to the line", PillHeight(n) <= 4 && ClickThrough(n));
+        n.Tuck(false);
+        await Task.Delay(700);
+        Check("untucks", PillHeight(n) >= 20 && !ClickThrough(n));
 
         string a = Path.Combine(dir, "Budget 2026.txt"), b = Path.Combine(dir, "photo.png"), folder = Path.Combine(dir, "Folder");
         File.WriteAllText(a, "x"); File.WriteAllText(b, "x"); Directory.CreateDirectory(folder);
@@ -68,6 +87,11 @@ static class SelfTest
         n.Collapse();
         await Task.Delay(700);
         await Snap(n, dir, "5-timer");
+        n.Tuck(true);
+        await Task.Delay(700);
+        Check("tucked timer stays readable and lets clicks through", ((FrameworkElement)((FrameworkElement)n.Content).FindName("Tucked")).Opacity == 1 && Text(n, "TuckedTimer") == Text(n, "TimerLeft") && PillHeight(n) > 15 && ClickThrough(n));
+        await Snap(n, dir, "5-timer-tucked");
+        n.Tuck(false);
         n.Expand();
         Click(n, "TimerCancel");
         Check("timer cancels", n.TimerEnd == null);
@@ -77,8 +101,103 @@ static class SelfTest
         await Task.Delay(2300);
         Check("timer finishes", n.TimerEnd == null && Text(n, "HudText") == "Time's up");
         await Snap(n, dir, "6-timer-done");
+
+        Check("message arrives", await Post(n, "--show", "Claude needs\r\nyour answer") && Text(n, "HudText") == "Claude needs your answer");
+        await Snap(n, dir, "7-message");
+        await Post(n, "--show", "A message far too long to fit in the notch without being cut off somewhere");
+        await Snap(n, dir, "7-message-long");
+        await Task.Delay(6500);
+        await CatchFiles(n, Path.Combine(dir, "Downloads " + DateTime.Now.Ticks), a);
+        n.AddFiles(new[] { a });
+        n.StartTimer(TimeSpan.FromMinutes(15));
+        Check("progress arrives", await Post(n, "--show", "Rendering नेपाली video", "--progress", "60") && Text(n, "MiniActivity") == "Rendering नेपाली video" && Text(n, "MiniProgress") == "60%");
+        await Snap(n, dir, "8-progress");
+        n.Expand();
+        await Task.Delay(700);
+        await Snap(n, dir, "8-progress-expanded");
+        n.Collapse();
+        n.Tuck(true);
+        await Task.Delay(700);
+        Check("tucked progress lets clicks through", PillHeight(n) > 15 && ClickThrough(n));
+        await Snap(n, dir, "8-progress-tucked");
+        n.Tuck(false);
+        await Post(n, "--show", "Rendering", "--progress", "100");
+        Check("100 finishes", Text(n, "MiniActivity") == "" && Text(n, "HudText") == "Rendering");
+        await Post(n, "--show", "Again", "--progress", "-5");
+        Check("progress stays in range", Text(n, "MiniProgress") == "0%");
+        await Post(n, "--clear");
+        Check("clears", Text(n, "MiniActivity") == "");
         Check("media: " + n.Media.Title + " / " + n.Media.Artist + ", playing " + n.Media.Playing + ", " + Notch.Clock(n.Media.Position) + " of " + Notch.Clock(n.Media.Length) + ", art " + (n.Media.Art != null), true);
     }
+
+    static async Task Until(Func<bool> done)
+    {
+        for (int i = 0; i < 50 && !done(); i++) await Task.Delay(100);
+    }
+
+    static async Task CatchFiles(Notch n, string downloads, string manual)
+    {
+        Directory.CreateDirectory(downloads);
+        Func<string, string> at = name => Path.Combine(downloads, name);
+        File.WriteAllText(at("old.txt"), "x");
+        n.AddFiles(new[] { manual });
+        n.Watch(new[] { downloads, at("missing") });
+
+        File.WriteAllText(at("empty.txt"), "");
+        File.WriteAllText(at("movie.mp4.crdownload"), "x");
+        File.WriteAllText(at("hidden.txt"), "x");
+        File.SetAttributes(at("hidden.txt"), FileAttributes.Hidden);
+        Directory.CreateDirectory(at("folder"));
+        File.Move(at("old.txt"), at("renamed.txt"));
+        using (var slow = new StreamWriter(at("slow.zip")))
+        {
+            slow.Write("half");
+            slow.Flush();
+            await Task.Delay(1800);
+            Check("leaves unfinished files alone", n.Files.Count == 1);
+        }
+        File.Move(at("movie.mp4.crdownload"), at("movie.mp4"));
+        await Until(() => n.Files.Count == 3);
+        Check("catches finished downloads", n.Files.Count == 3 && n.Files.Contains(at("slow.zip")) && n.Files.Contains(at("movie.mp4")));
+
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(200, 100, 96, 96, PixelFormats.Bgr24, new BitmapPalette(new[] { Colors.Red }), Enumerable.Repeat((byte)0x90, 200 * 100 * 3).ToArray(), 600)));
+        using (var f = File.Create(at("shot.png"))) png.Save(f);
+        await Until(() => n.Files[0] == at("shot.png"));
+        Check("newest first, images get a preview", n.Files[0] == at("shot.png") && Native.Preview(at("shot.png")).Width > Native.Preview(at("shot.png")).Height && Native.Preview(at("movie.mp4")) == null);
+        File.WriteAllText(at("broken.png"), "not a picture");
+        await Until(() => n.Files[0] == at("broken.png"));
+        Check("a broken image is still caught", n.Files[0] == at("broken.png") && Native.Preview(at("broken.png")) == null);
+        await Snap(n, downloads + "\\..", "9-caught");
+        n.Expand();
+        await Task.Delay(700);
+        await Snap(n, downloads + "\\..", "9-caught-expanded");
+        n.Collapse();
+
+        foreach (var i in new[] { "1", "2", "3" }) File.WriteAllText(at(i + ".txt"), "x");
+        await Until(() => n.Files.Intersect(new[] { at("1.txt"), at("2.txt"), at("3.txt") }).Count() == 3);
+        Check("keeps the last five and what you dropped", n.Files.Count == 6 && n.Files.Contains(manual) && !n.Files.Contains(at("slow.zip")) && File.Exists(at("slow.zip")));
+        File.Delete(at("3.txt"));
+        await Until(() => n.Files.Count == 5);
+        Check("forgets a deleted file", n.Files.Count == 5 && !n.Files.Contains(at("3.txt")));
+        n.Watch(new string[0]);
+        File.WriteAllText(at("off.txt"), "x");
+        await Task.Delay(1800);
+        Check("off means off", n.Files.Count == 5);
+        n.RemoveFiles(n.Files.ToList());
+        await Task.Delay(2700); // lets the last message close
+    }
+
+    static async Task<bool> Post(Notch n, params string[] args)
+    {
+        int code = await Task.Run(() => Notch.Send(Notch.Message(args)));
+        await Task.Delay(700);
+        return code == 0;
+    }
+
+    static double PillHeight(Notch n) { return ((FrameworkElement)((FrameworkElement)n.Content).FindName("Pill")).ActualHeight; }
+
+    static bool ClickThrough(Notch n) { return (Native.GetWindowLong(new System.Windows.Interop.WindowInteropHelper(n).Handle, -20) & 0x20) != 0; }
 
     static string Text(Notch n, string name) { return ((TextBlock)((FrameworkElement)n.Content).FindName(name)).Text; }
 

@@ -4,7 +4,7 @@
 
 # TinyNotch
 
-**A Mac-style notch for Windows, in a 78 KB exe.**
+**A Mac-style notch for Windows, in a 104 KB exe.**
 
 [![Build](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml/badge.svg)](https://github.com/Dszae/TinyNotch/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Dszae/TinyNotch)](https://github.com/Dszae/TinyNotch/releases/latest)
@@ -26,7 +26,9 @@ There's no installer and no account, and it never connects to the internet. It u
 
 - **Controls whatever is playing.** Spotify, a YouTube tab, VLC: if Windows can see it, you get the cover art, seek bar and play, pause and skip.
 - **Holds files for you.** Drag files onto the notch, switch windows, then drag them out one by one or all together. The shelf only remembers where files are, so taking one off never deletes it.
+- **Catches new files.** New screenshots and finished downloads land on the shelf by themselves, newest first, with a small preview for images. It keeps the last five. To turn it off, right-click the tray icon and untick **Put new screenshots and downloads on the shelf**.
 - **Runs a timer.** Pick 1 to 180 minutes. The countdown stays visible while the notch is closed.
+- **Shows messages and progress from your scripts.** One command puts a render, a build or Claude Code in the notch. [How to use it](#show-your-own-messages).
 - **Shows volume, brightness and battery.** The notch stretches for a moment when one of them changes.
 
 | | |
@@ -35,6 +37,8 @@ There's no installer and no account, and it never connects to the internet. It u
 | Volume | <img src="docs/volume.png" width="420" alt="Volume at 60%"> |
 | Brightness | <img src="docs/brightness.png" width="420" alt="Brightness at 80%"> |
 | Charger plugged in | <img src="docs/battery.png" width="420" alt="Battery charging at 76%"> |
+
+Over a maximized window it shrinks to a thin line, so browser tabs stay visible and clickable. A running timer stays as a small countdown. Hold the pointer at the top edge for a moment to open it.
 
 It also hides behind fullscreen games and videos, never takes keyboard focus, and lets clicks through everywhere around it.
 
@@ -47,6 +51,38 @@ It also hides behind fullscreen games and videos, never takes keyboard focus, an
 To remove it, turn off **Start with Windows**, quit, and delete the exe.
 
 **Requirements:** 64-bit Windows 11. Windows 10 should work too, but nobody has tested it yet. If you try it, [tell me how it went](https://github.com/Dszae/TinyNotch/issues).
+
+## Show your own messages
+
+While TinyNotch is running, any script can post to it:
+
+```powershell
+.\TinyNotch.exe --show "Backup finished"             # drops down for a few seconds
+.\TinyNotch.exe --show "Rendering" --progress 60     # stays, run it again to update it
+.\TinyNotch.exe --show "Rendering" --progress 100    # shows a tick and goes away
+.\TinyNotch.exe --clear                              # removes it early
+```
+
+There's one progress item at a time, and the newest one wins. If a script stops halfway, open the notch and press the × next to it. The exit code is 0 when the message was delivered, 1 when TinyNotch isn't running and 2 when the command is wrong. Messages stay on your PC.
+
+### Claude Code
+
+To see when Claude Code needs you or has finished, add this to `~/.claude/settings.json`, with the path to your own copy:
+
+```json
+{
+  "hooks": {
+    "Notification": [
+      { "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "C:/TinyNotch/TinyNotch.exe", "args": ["--show", "Claude needs your answer"] }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "C:/TinyNotch/TinyNotch.exe", "args": ["--show", "Claude is done"] }] }
+    ]
+  }
+}
+```
+
+Claude Code may show a harmless hook error if TinyNotch isn't running.
 
 ## Build it yourself
 
@@ -66,11 +102,11 @@ It takes a few seconds. To run the self-test, which drives the real window and s
 
 ## How it works
 
-About 1,000 lines of C# and one XAML file, with no packages.
+About 1,500 lines of C#, tests included, and one XAML file, with no packages.
 
 | File | What's in it |
 |---|---|
-| [`src/App.cs`](src/App.cs) | The window, animation, shelf, timer and tray menu |
+| [`src/App.cs`](src/App.cs) | The window, animation, shelf, timer, script messages and tray menu |
 | [`src/Media.cs`](src/Media.cs) | Media sessions, and choosing which app to show |
 | [`src/Native.cs`](src/Native.cs) | Volume, output level and other Win32 calls |
 | [`src/Ui.xaml`](src/Ui.xaml) | The layout |
@@ -82,6 +118,7 @@ On the laptop it was written on, it used about 0% CPU when idle, 2% of one core 
 - Windows still shows its own volume and brightness popup. There's no official way to turn that off.
 - Brightness only works on screens Windows can dim itself, which usually means laptop screens.
 - Dragging a file from the shelf to a folder on the same drive moves it, the same as File Explorer. Hold Ctrl to copy.
+- It catches files saved to your Downloads and Screenshots folders, but not to folders inside them.
 - The shelf empties when you quit. Your files stay where they are.
 
 ## Ideas for later

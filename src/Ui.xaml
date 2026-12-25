@@ -45,8 +45,8 @@
   </Grid.ColumnDefinitions>
 
   <!-- The concave corners where the notch meets the screen edge -->
-  <Path Grid.Column="0" Margin="0,0,-1,0" VerticalAlignment="Top" Fill="Black" Data="M0,0 L9,0 L9,8 L8,8 A8,8 0 0 0 0,0 Z"/>
-  <Path Grid.Column="2" Margin="-1,0,0,0" VerticalAlignment="Top" Fill="Black" Data="M9,0 L0,0 L0,8 L1,8 A8,8 0 0 1 9,0 Z"/>
+  <Path x:Name="EarLeft" Grid.Column="0" Margin="0,0,-1,0" VerticalAlignment="Top" Fill="Black" Data="M0,0 L9,0 L9,8 L8,8 A8,8 0 0 0 0,0 Z"/>
+  <Path x:Name="EarRight" Grid.Column="2" Margin="-1,0,0,0" VerticalAlignment="Top" Fill="Black" Data="M9,0 L0,0 L0,8 L1,8 A8,8 0 0 1 9,0 Z"/>
 
   <Border x:Name="Pill" Grid.Column="1" Width="150" Height="20" Background="Black" ClipToBounds="True" AllowDrop="True">
     <Grid>
@@ -56,18 +56,26 @@
         <StackPanel Orientation="Horizontal" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
           <Border x:Name="MiniArt" Width="20" Height="20" CornerRadius="5" Background="#38383A" Margin="0,0,8,0"/>
           <TextBlock x:Name="MiniClock" Text="&#xE916;" Foreground="#FF9F0A" FontFamily="{StaticResource Icons}" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MiniActivity" MaxWidth="90" Margin="0,0,10,0" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
           <StackPanel x:Name="MiniShelf" Orientation="Horizontal">
             <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Center"/>
             <TextBlock x:Name="MiniShelfCount" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"/>
           </StackPanel>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,0,14,0" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <TextBlock x:Name="MiniTimer" Foreground="#FF9F0A" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MiniProgress" Foreground="#4DA3FF" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MiniTimer" Margin="10,0,0,0" Foreground="#FF9F0A" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
           <StackPanel x:Name="Bars" Orientation="Horizontal" Height="16" Margin="10,0,0,0"/>
         </StackPanel>
       </Grid>
 
-      <!-- Volume, brightness, battery, timer finished -->
+      <!-- Over a maximized window, with a timer or an activity running -->
+      <StackPanel x:Name="Tucked" Orientation="Horizontal" TextElement.FontSize="12" TextElement.FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+        <TextBlock x:Name="TuckedProgress" Foreground="#4DA3FF" Typography.NumeralAlignment="Tabular" Margin="5,0"/>
+        <TextBlock x:Name="TuckedTimer" Foreground="#FF9F0A" Typography.NumeralAlignment="Tabular" Margin="5,0"/>
+      </StackPanel>
+
+      <!-- Volume, brightness, battery, timer finished, messages from scripts -->
       <Grid x:Name="Hud" Width="300" Height="38" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid Margin="16,0">
           <Grid.ColumnDefinitions>
@@ -77,14 +85,14 @@
           <Border x:Name="HudTrack" Grid.Column="1" Width="188" Height="5" CornerRadius="2.5" Background="#38383A" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Border x:Name="HudFill" HorizontalAlignment="Left" CornerRadius="2.5" Width="0"/>
           </Border>
-          <TextBlock x:Name="HudText" Grid.Column="2" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock x:Name="HudText" Grid.Column="2" MaxWidth="235" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </Grid>
       </Grid>
 
       <!-- Hovered -->
       <Grid x:Name="Expanded" Width="520" Height="204" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid Margin="20,18,20,20">
-          <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="14"/><RowDefinition Height="64"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="14"/><RowDefinition Height="64"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
 
           <Grid Grid.ColumnSpan="3">
@@ -160,6 +168,16 @@
               </ScrollViewer>
             </Grid>
           </Border>
+
+          <!-- Progress from a script -->
+          <DockPanel x:Name="ActivityRow" Grid.Row="3" Grid.ColumnSpan="3" Height="24" Margin="4,10,0,0">
+            <Button x:Name="ActivityClose" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="9" Width="24" Height="24" AutomationProperties.Name="Dismiss activity"/>
+            <TextBlock x:Name="ActivityPercent" DockPanel.Dock="Right" Width="40" TextAlignment="Right" Margin="0,0,6,0" Foreground="#4DA3FF" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+            <Border x:Name="ActivityTrack" DockPanel.Dock="Right" Width="180" Height="5" CornerRadius="2.5" Background="#38383A" VerticalAlignment="Center">
+              <Border x:Name="ActivityFill" HorizontalAlignment="Left" CornerRadius="2.5" Width="0" Background="#4DA3FF"/>
+            </Border>
+            <TextBlock x:Name="ActivityText" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          </DockPanel>
 
           <Border Grid.Row="2" Grid.Column="2" CornerRadius="14" Background="#1C1C1E">
             <Grid Margin="8,0">

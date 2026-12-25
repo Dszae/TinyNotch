@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -22,6 +24,8 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
@@ -29,6 +33,7 @@ static class Native
     [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr mon, int type, out uint x, out uint y);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path, uint attr, ref SHFILEINFO info, int size, uint flags);
+    [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, [MarshalAs(UnmanagedType.LPWStr)] out string path);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
 
     public static string ClassName(IntPtr h)
@@ -43,6 +48,40 @@ static class Native
         uint dx, dy;
         var p = new POINT { X = x, Y = y };
         return GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out dx, out dy) == 0 ? dx / 96.0 : 1;
+    }
+
+    // Downloads and Screenshots, wherever the user or OneDrive moved them.
+    public static string[] CatchFolders()
+    {
+        return new[] { "374DE290-123F-4565-9164-39C4925E467B", "B7BEDE81-DF94-4682-A7D8-57A52620B86F" }.Select(id =>
+        {
+            string path;
+            return SHGetKnownFolderPath(new Guid(id), 0, IntPtr.Zero, out path) == 0 ? path : null;
+        }).Where(p => p != null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    // A small picture of an image file, or null for anything else.
+    public static ImageSource Preview(string path)
+    {
+        if (!new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" }.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant())) return null;
+        try
+        {
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var frame = BitmapFrame.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                if ((long)frame.PixelWidth * frame.PixelHeight > 25000000) return null; // too slow to decode on the UI thread
+                file.Position = 0;
+                var img = new BitmapImage();
+                img.BeginInit();
+                img.CacheOption = BitmapCacheOption.OnLoad;
+                img.StreamSource = file;
+                if (frame.PixelWidth > frame.PixelHeight) img.DecodePixelWidth = 64; else img.DecodePixelHeight = 64;
+                img.EndInit();
+                img.Freeze();
+                return img;
+            }
+        }
+        catch (Exception) { return null; } // a broken image or missing codec: the normal icon will do
     }
 
     public static ImageSource FileIcon(string path)
