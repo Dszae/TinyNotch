@@ -161,6 +161,7 @@ fn run(test: Option<&str>) -> Result<i32> {
         listen(test.is_some());
         native::wake(); // whatever arrived before the notch was ready
         if let Some(folder) = test { selftest::begin(folder.into()) }
+        else if shell::register_startup() { native::post(|a| a.receive("\nStarts with Windows from now on")) }
 
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() { DispatchMessageW(&m); }

@@ -49,7 +49,8 @@ It also hides behind fullscreen games and videos, never takes keyboard focus, an
 
 1. [Download `TinyNotch.exe`](https://github.com/Dszae/TinyNotch/releases/latest/download/TinyNotch.exe) and put it somewhere permanent.
 2. Open it. The exe isn't code-signed, so Windows SmartScreen may warn you. Choose **More info**, then **Run anyway**, or build it yourself with the steps below.
-3. Right-click the tray icon to start it with Windows, move it to another display, stop it catching new files or quit.
+
+It starts with Windows from then on. To change that, right-click the tray icon and untick **Start with Windows**. The same menu moves it to another display, stops it catching new files and quits it.
 
 To update, quit it from the tray icon and replace the exe with the new one. It doesn't check for updates by itself.
 

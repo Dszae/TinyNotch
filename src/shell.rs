@@ -93,6 +93,23 @@ impl IDropTarget_Impl for DropTarget_Impl {
     }
 }
 
+// ---- Starting with Windows ----
+
+fn command() -> String { format!("\"{}\"", std::env::current_exe().unwrap_or_default().display()) }
+
+// On at the first launch, and after that only repaired if the exe was moved. Turned off stays off.
+pub fn should_register(first: bool, entry: Option<&str>) -> bool {
+    first || entry.is_some_and(|e| !std::path::Path::new(e.trim_matches('"')).exists())
+}
+
+// True the first time, when it was just turned on.
+pub fn register_startup() -> bool {
+    let first = native::reg_number(SETTINGS, "StartupSet").is_none();
+    if should_register(first, native::reg_text(RUN, "TinyNotch").as_deref()) { native::reg_set_text(RUN, "TinyNotch", &command()) }
+    if first { native::reg_set_number(SETTINGS, "StartupSet", 1) }
+    first
+}
+
 // ---- Tray ----
 
 fn tray(hwnd: HWND) -> NOTIFYICONDATAW { NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() } }
@@ -115,7 +132,7 @@ pub fn tray_menu(hwnd: HWND) {
     const CATCH: usize = 100;
     const STARTUP: usize = 101;
     const QUIT: usize = 102;
-    let command = format!("\"{}\"", std::env::current_exe().unwrap_or_default().display());
+    let command = command();
     let starts = native::reg_text(RUN, "TinyNotch").as_ref() == Some(&command);
     let catches = catching();
     let screens = native::screens();

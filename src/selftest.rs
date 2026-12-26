@@ -174,6 +174,9 @@ impl Test {
         self.check("clock", clock(65.9) == "1:05" && clock(3725.0) == "1:02:05" && clock(0.0) == "0:00");
         self.check("timer steps", step(5, true) == 10 && step(4, true) == 5 && step(5, false) == 4 && step(10, false) == 5 && step(1, false) == 1 && step(180, true) == 180);
         self.check("low battery warns once per mark", crossed_low(21, 20) && !crossed_low(20, 19) && crossed_low(11, 9) && !crossed_low(-1, 15));
+        let here = std::env::current_exe().unwrap();
+        let on = shell::should_register;
+        self.check("starts with Windows once, and stays off if turned off", on(true, None) && !on(false, None) && !on(false, here.to_str()) && on(false, Some("\"C:\\moved\\TinyNotch.exe\"")));
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
         let screen = r(0, 0, 1920, 1080);
         self.check("fullscreen vs maximized", covers_screen(screen, screen, false, false) && !covers_screen(r(-8, -8, 1928, 1088), screen, true, true) && !covers_screen(r(0, 0, 1920, 1040), screen, false, false));
